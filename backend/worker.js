@@ -2,6 +2,7 @@
 const allowed=new Set(["https://amigosecretodaisa.online","https://www.amigosecretodaisa.online","https://uniteke2026.github.io"]);
 const enc=new TextEncoder();
 function hex(a){return Array.from(new Uint8Array(a),x=>x.toString(16).padStart(2,"0")).join("")}
+function newToken(){return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 async function sha(s){return hex(await crypto.subtle.digest("SHA-256",enc.encode(s)))}
 async function pinHash(secret,token,pin){const k=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return hex(await crypto.subtle.sign("HMAC",k,enc.encode(token+":"+pin)))}
 function equal(a,b){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0}
@@ -34,12 +35,12 @@ if(await db.prepare("SELECT id FROM draw WHERE id=1").first())return out({ok:fal
 if(!Array.isArray(data.people)||data.people.length<2||data.people.length>100)return out({ok:false,message:"Cadastre de 2 a 100 pessoas."},400);
 const people=data.people.map(p=>({name:typeof p?.name==="string"?p.name.trim().normalize("NFC"):"",phone:typeof p?.phone==="string"?p.phone:""}));
 if(people.some(p=>!p.name||p.name.length>80||!/^55\d{10,11}$/.test(p.phone))||new Set(people.map(p=>p.name.toLocaleLowerCase("pt-BR"))).size!==people.length||new Set(people.map(p=>p.phone)).size!==people.length)return out({ok:false,message:"Use nomes distintos e telefones brasileiros válidos, sem duplicatas."},400);
-const receivers=shuffle(people.map(p=>p.name));const inserts=await Promise.all(people.map(async(p,i)=>{const t=hex(crypto.getRandomValues(new Uint8Array(32)));return db.prepare("INSERT INTO participant(token,token_hash,name,phone,recipient,pin_hash) VALUES (?,?,?,?,?,?)").bind(t,await sha(t),p.name,p.phone,receivers[i],await pinHash(env.PIN_SECRET,t,p.phone.slice(-4)))}));
+const receivers=shuffle(people.map(p=>p.name));const inserts=await Promise.all(people.map(async(p,i)=>{const t=newToken();return db.prepare("INSERT INTO participant(token,token_hash,name,phone,recipient,pin_hash) VALUES (?,?,?,?,?,?)").bind(t,await sha(t),p.name,p.phone,receivers[i],await pinHash(env.PIN_SECRET,t,p.phone.slice(-4)))}));
 try{await db.batch([db.prepare("INSERT INTO draw(id) VALUES(1)"),...inserts])}catch(e){if(await db.prepare("SELECT id FROM draw WHERE id=1").first())return out({ok:false,message:"O sorteio oficial já existe. Atualize o painel."},409);throw e}
 return out(await adminData(db));
 }
 if(action==="claim"){
-const t=data.token,pin=data.pin;if(typeof t!=="string"||! /^[a-f0-9]{64}$/.test(t)||typeof pin!=="string"||!/^\d{4}$/.test(pin))return out({ok:false,message:"Link ou código inválido."},400);
+const t=data.token,pin=data.pin;if(typeof t!=="string"||! /^(?:[A-Za-z0-9_-]{22}|[a-f0-9]{64})$/.test(t)||typeof pin!=="string"||!/^\d{4}$/.test(pin))return out({ok:false,message:"Link ou código inválido."},400);
 const hash=await sha(t),ph=await pinHash(env.PIN_SECRET,t,pin);
 // Atomic operation: only the first successful request can claim a ticket.
 const result=await db.prepare("UPDATE participant SET claimed_at=CURRENT_TIMESTAMP WHERE token_hash=? AND pin_hash=? AND claimed_at IS NULL AND attempts<5 RETURNING name,recipient").bind(hash,ph).first();
