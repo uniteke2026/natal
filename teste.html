@@ -18,13 +18,14 @@ body,button,input,label,details summary,.eyebrow,.pill,.tag,.demo,footer,header 
 <section class="card rules center"><div class="eyebrow">O verdadeiro sentido do Natal</div><h2>Jesus é vivo! ✨</h2><p>Que o amor de Cristo esteja presente em nossa casa, em nossa família e em cada abraço.</p></section></main><footer>Feito com carinho para nossa família · Casa da Isa · Natal 2026</footer>
 <script>
 "use strict";
-const DEMO=true,$=id=>document.getElementById(id),token=new URLSearchParams(location.hash.slice(1)).get("presente");
+function readInvite(hash){const raw=hash.slice(1);if(/^(?:[A-Za-z0-9_-]{22}|[a-f0-9]{64})$/.test(raw))return raw;return new URLSearchParams(raw).get("presente")}
+const DEMO=true,$=id=>document.getElementById(id),token=readInvite(location.hash);
 const STORE="natal-casa-isa-grupos-demo-v3";let activeId="",people=[],drawn=false,claiming=false;
 function rng(n){const a=new Uint32Array(1),max=Math.floor(4294967296/n)*n;do{crypto.getRandomValues(a)}while(a[0]>=max);return a[0]%n}
 function shuffle(names){let a;do{a=names.slice();for(let i=a.length-1;i>0;i--){let j=rng(i+1);[a[i],a[j]]=[a[j],a[i]]}}while(a.some((x,i)=>x===names[i]));return a}
-function newToken(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("")}
+function newToken(){return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 function normalizePhone(p){let n=p.replace(/\D/g,"");if(n.length===10||n.length===11)n="55"+n;return /^55\d{10,11}$/.test(n)?n:null}
-function link(t){return location.href.split("#")[0]+"#presente="+t}
+function link(t){return location.origin+location.pathname.replace(/\/index\.html$/,"/")+"#"+t}
 function msg(id,t){$(id).textContent=t||""}
 
 function read(){try{const r=JSON.parse(localStorage.getItem(STORE));return r&&Array.isArray(r.groups)?r:{groups:[],active:""}}catch{return{groups:[],active:""}}}
